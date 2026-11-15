@@ -446,6 +446,25 @@ def test_benchmark_date_missing_from_every_stock_is_detected():
     assert coverage["missing_observations"] == {"A": 1}
 
 
+def test_recent_listing_joins_portfolio_at_first_close():
+    old = _hist([100.] * 10 + [50.] * 50)
+    new = _hist([100.] * 40 + [110.] * 20).iloc[20:]
+    _, returns, coverage = rf.build_portfolio_returns({"OLD": old, "NEW": new}, {"OLD": .6, "NEW": .4})
+    assert coverage["data_available"] is True
+    assert coverage["included_from"] == {"NEW": new.index[0].strftime("%Y-%m-%d")}
+    assert returns.notna().all() and len(returns) == coverage["observations"] == 59
+    assert returns.iloc[9] == pytest.approx(-.5)  # before listing: OLD alone, not -30%
+    assert returns.iloc[39] == pytest.approx(.04)  # after listing: both at their weights
+
+
+def test_gap_after_listing_stays_unavailable():
+    old = _hist([100.] * 60)
+    new = old.iloc[20:].drop(old.index[40])
+    _, returns, coverage = rf.build_portfolio_returns({"OLD": old, "NEW": new}, {"OLD": .6, "NEW": .4})
+    assert returns is None
+    assert coverage["missing_observations"] == {"NEW": 1}
+
+
 def test_red_threshold_is_consistent_at_65():
     result = rf.calculate_composite({cat: {"score": 65} for cat in rf.WEIGHTS})
     assert result["rating"] == "red"

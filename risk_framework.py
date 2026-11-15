@@ -487,10 +487,13 @@ def score_regime_sensitivity(returns, tnx_changes, vix_series):
 # Portfolio-level metrics
 # ---------------------------------------------------------------------------
 def build_portfolio_returns(histories, weights, benchmark_returns=None):
-    """Require a complete common price calendar for this USD stock portfolio.
+    """Require complete prices for this USD stock portfolio from each holding's first close.
 
     A missing observation could be a data outage or a halt. Do not assume a
     zero return, renormalize away a holding, or discard that day's other moves.
+    Days before a holding's first close are not missing observations: a recent
+    listing joins the stream at its first close, and until then the stream is
+    the other holdings at their relative weights. The window is not shortened.
     Returns (individual returns frame, portfolio returns, coverage metadata).
     """
     series = {}
@@ -513,20 +516,32 @@ def build_portfolio_returns(histories, weights, benchmark_returns=None):
         calendar = normalize_daily_index(benchmark_returns).index
         calendar = calendar[calendar >= prices.index.min()]
         prices = prices.reindex(prices.index.union(calendar)).sort_index()
-    gaps = prices.isna().sum()
+    gaps = (prices.isna() & prices.ffill().notna()).sum()
     coverage.update({
         "start_date": prices.index.min().strftime("%Y-%m-%d"),
         "end_date": prices.index.max().strftime("%Y-%m-%d"),
         "missing_observations": {ticker: int(count) for ticker, count in gaps.items() if count},
     })
-    if prices.isna().any().any():
+    late = {ticker: close.index[0].strftime("%Y-%m-%d") for ticker, close in series.items() if close.index[0] > prices.index.min()}
+    if late:
+        coverage["included_from"] = late
+    if gaps.any():
         return None, None, coverage
     w = pd.Series(weights).reindex(prices.columns)
     if not np.isfinite(w).all() or (w <= 0).any() or not np.isclose(w.sum(), 1.0):
         raise ValueError("Portfolio return weights must be positive and sum to one")
     returns = prices.pct_change(fill_method=None).iloc[1:]
     coverage.update({"data_available": True, "observations": len(returns), "method": "current_weights_daily_rebalanced_proxy"})
-    return returns, returns.mul(w).sum(axis=1), coverage
+    return returns, weighted_returns(returns, w), coverage
+
+
+def weighted_returns(returns, weights):
+    """Daily return of the holdings that have one that day, at their relative weights.
+
+    NaN on a day none of them has a return.
+    """
+    w = pd.Series(weights).reindex(returns.columns)
+    return returns.mul(w).sum(axis=1) / returns.notna().mul(w).sum(axis=1)
 
 
 def score_portfolio_level(portfolio_returns, spy_returns, risk_free_rate=0.04):

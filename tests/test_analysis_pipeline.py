@@ -62,6 +62,25 @@ def test_duplicate_csv_rows_do_not_split_weights(analysis_case):
     assert summary["portfolio_return_coverage"]["data_available"] is True
 
 
+def test_recent_listing_is_flagged_alone(analysis_case, monkeypatch):
+    case = analysis_case
+    case.frame.loc[1] = ["NEW", 10, 100]
+    recent = case.history.iloc[-100:]
+    new = {"hist_1y": recent, "hist_3y": recent, "hist_5y": recent,
+           "data_quality_issues": ["1y history only has 100 observations"]}
+    monkeypatch.setattr(case.agent, "fetch_data", lambda ticker: dict(case.data, ticker=ticker, **(new if ticker == "NEW" else {})))
+    summary = case.agent.analyze_portfolio()
+    coverage = summary["portfolio_return_coverage"]
+    assert coverage["data_available"] is True
+    assert coverage["observations"] == len(case.history) - 1
+    assert coverage["included_from"] == {"NEW": recent.index[0].strftime("%Y-%m-%d")}
+    old, listed = summary["stocks"]
+    assert not any("portfolio" in issue for issue in old["data_quality_issues"])
+    assert old["scores"]["correlation_risk"]["details"]["portfolio_correlation"] == 1.0
+    assert "1y history only has 100 observations" in listed["data_quality_issues"]
+    assert listed["action"] == "review"
+
+
 def test_empty_broker_snapshot_replaces_old_holdings(analysis_case, monkeypatch):
     case = analysis_case
     case.modules.config.IBKR_FLEX_TOKEN = case.modules.config.IBKR_FLEX_QUERY_ID = "test"

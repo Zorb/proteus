@@ -356,7 +356,8 @@ class StockRiskAgent:
         )
 
         # Individual histories retain their own observations. Portfolio metrics
-        # require full coverage instead of deleting gaps or reweighting holdings.
+        # require every holding's prices from its first close; gaps are never
+        # deleted or reweighted away.
         returns_dict = {}
         weights_dict = {d["ticker"]: d["position_pct"] / 100 for d in portfolio_data}
         for d in portfolio_data:
@@ -410,12 +411,9 @@ class StockRiskAgent:
             # otherwise correlates mechanically with the portfolio it dominates
             portfolio_ex_stock = None
             if all_returns_df is not None and ticker in all_returns_df.columns:
-                others = [t for t in all_returns_df.columns if t != ticker]
-                w_others = sum(weights_dict[t] for t in others)
-                if others and w_others > 0:
-                    portfolio_ex_stock = sum(
-                        all_returns_df[t] * weights_dict[t] / w_others for t in others
-                    )
+                others = all_returns_df.drop(columns=ticker)
+                if not others.empty:
+                    portfolio_ex_stock = rf.weighted_returns(others, weights_dict)
 
             correlation = rf.score_correlation_risk(
                 returns_1y, portfolio_ex_stock, spy_ret, d.get("sector"), sector_weights
