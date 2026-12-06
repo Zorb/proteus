@@ -457,6 +457,21 @@ def test_recent_listing_joins_portfolio_at_first_close():
     assert returns.iloc[39] == pytest.approx(.04)  # after listing: both at their weights
 
 
+def test_listing_with_fewer_than_21_closes_joins_portfolio():
+    old = _hist([100.] * 60)
+    new = old.iloc[49:]
+    _, returns, coverage = rf.build_portfolio_returns({"OLD": old, "NEW": new}, {"OLD": .6, "NEW": .4})
+    assert coverage["data_available"] is True
+    assert coverage["included_from"] == {"NEW": new.index[0].strftime("%Y-%m-%d")}
+    assert len(returns) == coverage["observations"] == 59
+
+
+def test_short_history_from_window_start_stays_unavailable():
+    _, returns, coverage = rf.build_portfolio_returns({"A": _hist([100.] * 15)}, {"A": 1.})
+    assert returns is None
+    assert coverage["missing_history_tickers"] == ["A"]
+
+
 def test_gap_after_listing_stays_unavailable():
     old = _hist([100.] * 60)
     new = old.iloc[20:].drop(old.index[40])

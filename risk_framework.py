@@ -500,7 +500,7 @@ def build_portfolio_returns(histories, weights, benchmark_returns=None):
     unavailable = []
     for ticker in weights:
         hist = histories.get(ticker)
-        if hist is None or "Close" not in hist or len(hist) < 21:
+        if hist is None or "Close" not in hist or hist.empty:
             unavailable.append(ticker)
             continue
         close = normalize_daily_index(hist["Close"]).sort_index()
@@ -508,6 +508,10 @@ def build_portfolio_returns(histories, weights, benchmark_returns=None):
             unavailable.append(ticker)
             continue
         series[ticker] = close
+    # Under 21 closes from the window start is a truncated history. A recent
+    # listing starts later and joins at its first close, however few it has.
+    start = min((close.index[0] for close in series.values()), default=None)
+    unavailable += [ticker for ticker, close in series.items() if close.index[0] == start and len(close) < 21]
     coverage = {"data_available": False, "missing_history_tickers": unavailable}
     if unavailable or not series:
         return None, None, coverage
