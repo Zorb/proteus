@@ -46,7 +46,9 @@ def _positive_number(value):
 def _validated_history(ticker, period):
     """Validate inside retries: empty, corrupt and stale responses are failures."""
     def fetch():
-        hist = ticker.history(period=period)
+        # actions=False: otherwise a dividend just before the window start comes
+        # back as an extra row with no prices, which fails validation below.
+        hist = ticker.history(period=period, actions=False)
         if hist is None or hist.empty or "Close" not in hist:
             raise ValueError(f"{period} price history unavailable")
         hist = rf.normalize_daily_index(hist).sort_index()

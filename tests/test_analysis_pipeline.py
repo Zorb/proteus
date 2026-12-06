@@ -248,6 +248,17 @@ def test_empty_history_is_retried_and_stale_history_rejected(agent_modules, hist
         main._validated_history(ticker, "1y")
 
 
+def test_dividend_before_window_start_does_not_invalidate_history(agent_modules, history_clock):
+    # Like yfinance: with actions on, a dividend the day before the first close is a row with no prices.
+    main = agent_modules.main
+    end = pd.offsets.BDay().rollback(history_clock.tz_localize(None).normalize())
+    prices = pd.DataFrame({"Close": [100., 101.]}, index=pd.bdate_range(end=end, periods=2))
+    orphan = pd.DataFrame({"Close": [float("nan")]}, index=[prices.index[0] - pd.offsets.BDay()])
+    ticker = types.SimpleNamespace(
+        ticker="AAA", history=lambda period, actions=True: prices if actions is False else pd.concat([orphan, prices]))
+    assert main._validated_history(ticker, "1y").equals(prices)
+
+
 def test_price_selection_uses_valid_quote_then_recent_close(agent_modules, monkeypatch, history_clock):
     main = agent_modules.main
     end = pd.offsets.BDay().rollback(history_clock.tz_localize(None).normalize())
