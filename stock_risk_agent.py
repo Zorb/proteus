@@ -593,7 +593,6 @@ class StockRiskAgent:
                 lambda: self.client.messages.create(
                     model=config.MODEL_NAME,
                     max_tokens=16000,
-                    temperature=1,  # required for extended thinking
                     thinking={
                         "type": "adaptive",
                     },
